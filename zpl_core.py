@@ -57,6 +57,18 @@ def send_raw(printer_name, data, job_name="ZPL Job"):
     alone leaves the spooler job open. WritePrinter returns the number of
     bytes accepted, so a short write is reported as an error.
     """
+    failed = False
+
+    def cleanup(call, handle):
+        nonlocal failed
+        # Preserve an earlier failure while still attempting this cleanup.
+        try:
+            call(handle)
+        except BaseException:
+            if not failed:
+                failed = True
+                raise
+
     h = win32print.OpenPrinter(printer_name)
     try:
         win32print.StartDocPrinter(h, 1, (job_name, None, "RAW"))
@@ -64,14 +76,23 @@ def send_raw(printer_name, data, job_name="ZPL Job"):
             win32print.StartPagePrinter(h)
             try:
                 written = win32print.WritePrinter(h, data)
+                if written != len(data):
+                    raise OSError(f"short write: {written} of {len(data)} bytes")
+            except BaseException:
+                failed = True
+                raise
             finally:
-                win32print.EndPagePrinter(h)
+                cleanup(win32print.EndPagePrinter, h)
+        except BaseException:
+            failed = True
+            raise
         finally:
-            win32print.EndDocPrinter(h)
+            cleanup(win32print.EndDocPrinter, h)
+    except BaseException:
+        failed = True
+        raise
     finally:
-        win32print.ClosePrinter(h)
-    if written != len(data):
-        raise OSError(f"short write: {written} of {len(data)} bytes")
+        cleanup(win32print.ClosePrinter, h)
 
 
 def print_file(printer_name, path):
