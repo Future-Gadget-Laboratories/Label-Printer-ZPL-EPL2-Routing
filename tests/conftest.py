@@ -12,4 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-sys.modules.setdefault("win32print", types.ModuleType("win32print"))
+try:
+    import win32print
+except ImportError:
+    # Use a placeholder only when the real Windows module is unavailable.
+    sys.modules["win32print"] = types.ModuleType("win32print")

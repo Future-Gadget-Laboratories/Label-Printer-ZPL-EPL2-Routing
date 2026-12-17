@@ -85,3 +85,36 @@ def test_start_doc_failure_only_closes_handle(spooler):
         zpl_core.send_raw("Zebra", DATA)
 
     assert call_names(spooler) == ["OpenPrinter", "StartDocPrinter", "ClosePrinter"]
+
+
+def test_write_failure_survives_cleanup_failure(spooler):
+    original = RuntimeError("write failed")
+    spooler.WritePrinter.side_effect = original
+    spooler.EndPagePrinter.side_effect = RuntimeError("end page failed")
+
+    with pytest.raises(RuntimeError) as exc:
+        zpl_core.send_raw("Zebra", DATA)
+
+    assert exc.value is original
+    assert call_names(spooler)[-3:] == END_TAIL
+
+
+def test_end_doc_failure_still_closes_handle(spooler):
+    error = RuntimeError("end doc failed")
+    spooler.EndDocPrinter.side_effect = error
+
+    with pytest.raises(RuntimeError) as exc:
+        zpl_core.send_raw("Zebra", DATA)
+
+    assert exc.value is error
+    assert call_names(spooler)[-3:] == END_TAIL
+
+
+def test_short_write_survives_cleanup_failure(spooler):
+    spooler.WritePrinter.side_effect = lambda handle, data: len(data) - 1
+    spooler.EndPagePrinter.side_effect = RuntimeError("end page failed")
+
+    with pytest.raises(OSError, match="short write"):
+        zpl_core.send_raw("Zebra", DATA)
+
+    assert call_names(spooler)[-3:] == END_TAIL
