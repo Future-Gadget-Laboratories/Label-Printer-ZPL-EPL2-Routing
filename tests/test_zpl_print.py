@@ -7,6 +7,7 @@ import zpl_core
 import zpl_print
 
 DATA = b"^XA^FO50,50^FDHello^FS^XZ"
+OTHER_DATA = b"^XA^FO10,10^FDWorld^FS^XZ"
 
 
 @pytest.fixture
@@ -45,6 +46,61 @@ def test_single_file_sends_one_raw_job_and_exits_cleanly(worker, tmp_path):
     )
     worker.spooler.WritePrinter.assert_called_once_with("HANDLE", DATA)
     worker.error_box.assert_not_called()
+
+
+def test_every_file_argument_sends_its_own_raw_job_in_order(worker, tmp_path):
+    first = tmp_path / "a.zpl"
+    second = tmp_path / "b.epl2"
+    first.write_bytes(DATA)
+    second.write_bytes(OTHER_DATA)
+
+    assert worker(str(first), str(second)) == 0
+
+    assert worker.spooler.StartDocPrinter.call_args_list == [
+        mock.call("HANDLE", 1, ("a.zpl", None, "RAW")),
+        mock.call("HANDLE", 1, ("b.epl2", None, "RAW")),
+    ]
+    assert worker.spooler.WritePrinter.call_args_list == [
+        mock.call("HANDLE", DATA),
+        mock.call("HANDLE", OTHER_DATA),
+    ]
+    assert worker.spooler.OpenPrinter.call_count == 2
+    worker.error_box.assert_not_called()
+
+
+def test_failure_on_one_file_stops_the_batch_and_reports_it(worker, tmp_path):
+    first = tmp_path / "a.zpl"
+    second = tmp_path / "b.zpl"
+    third = tmp_path / "c.zpl"
+    first.write_bytes(DATA)
+    second.write_bytes(OTHER_DATA)
+    third.write_bytes(DATA)
+
+    def write(handle, data):
+        if data == OTHER_DATA:
+            raise RuntimeError("spooler went away")
+        return len(data)
+
+    worker.spooler.WritePrinter.side_effect = write
+
+    assert worker(str(first), str(second), str(third)) == 1
+
+    assert worker.spooler.StartDocPrinter.call_count == 2
+    message = worker.error_box.call_args[0][0]
+    assert "b.zpl" in message
+    assert "c.zpl" not in message
+    worker.error_box.assert_called_once()
+
+
+def test_missing_file_among_several_prints_nothing(worker, tmp_path):
+    present = tmp_path / "a.zpl"
+    present.write_bytes(DATA)
+    missing = tmp_path / "gone.zpl"
+
+    assert worker(str(present), str(missing)) == 1
+
+    assert "gone.zpl" in worker.error_box.call_args[0][0]
+    assert worker.spooler.method_calls == []
 
 
 def test_no_arguments_reports_and_prints_nothing(worker):
