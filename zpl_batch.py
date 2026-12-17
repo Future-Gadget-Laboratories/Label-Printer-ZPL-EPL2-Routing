@@ -11,6 +11,10 @@ from tkinter import ttk, filedialog
 
 import zpl_core
 
+START_GEOMETRY = "640x470"            # first-open size, as before the grid
+OUTER_PAD = 10                        # margin around the whole window body
+CELL_PAD = {"padx": 4, "pady": 4}     # spacing between grid cells
+
 
 def parse_extensions(text):
     """'zpl EPL2 .prn' -> ('.zpl', '.epl2', '.prn') (lower-cased, dot added)."""
@@ -49,56 +53,68 @@ class BatchApp:
     def __init__(self, root):
         self.root = root
         root.title("ZPL Batch Print")
-        root.geometry("640x470")
-        root.minsize(540, 400)
+        root.geometry(START_GEOMETRY)  # starting size only; user may resize
+        root.columnconfigure(0, weight=1)
+        root.rowconfigure(0, weight=1)
 
-        pad = {"padx": 10, "pady": 5}
+        body = ttk.Frame(root, padding=OUTER_PAD)
+        body.grid(row=0, column=0, sticky="nsew")
+        body.columnconfigure(1, weight=1)  # entry column takes spare width
+        body.rowconfigure(3, weight=1)     # log row takes spare height
 
         # --- Printer row ---
-        row = ttk.Frame(root)
-        row.pack(fill="x", **pad)
-        ttk.Label(row, text="Printer:").pack(side="left")
+        ttk.Label(body, text="Printer:").grid(
+            row=0, column=0, sticky="w", **CELL_PAD)
         self.printer_var = tk.StringVar()
         self.printer_cb = ttk.Combobox(
-            row, textvariable=self.printer_var, state="readonly")
-        self.printer_cb.pack(side="left", fill="x", expand=True, padx=6)
-        ttk.Button(row, text="Refresh",
-                   command=self.refresh_printers).pack(side="left")
+            body, textvariable=self.printer_var, state="readonly")
+        self.printer_cb.grid(row=0, column=1, sticky="ew", **CELL_PAD)
+        ttk.Button(body, text="Refresh", command=self.refresh_printers).grid(
+            row=0, column=2, sticky="e", **CELL_PAD)
 
         # --- Folder row ---
-        row = ttk.Frame(root)
-        row.pack(fill="x", **pad)
-        ttk.Label(row, text="Folder: ").pack(side="left")
+        ttk.Label(body, text="Folder:").grid(
+            row=1, column=0, sticky="w", **CELL_PAD)
         self.folder_var = tk.StringVar()
-        ttk.Entry(row, textvariable=self.folder_var).pack(
-            side="left", fill="x", expand=True, padx=6)
-        ttk.Button(row, text="Browse...",
-                   command=self.pick_folder).pack(side="left")
+        ttk.Entry(body, textvariable=self.folder_var).grid(
+            row=1, column=1, sticky="ew", **CELL_PAD)
+        ttk.Button(body, text="Browse...", command=self.pick_folder).grid(
+            row=1, column=2, sticky="e", **CELL_PAD)
 
         # --- Options row ---
-        row = ttk.Frame(root)
-        row.pack(fill="x", **pad)
+        options = ttk.Frame(body)
+        options.grid(row=2, column=0, columnspan=3, sticky="w", **CELL_PAD)
         self.recurse_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(row, text="Include subfolders",
+        ttk.Checkbutton(options, text="Include subfolders",
                         variable=self.recurse_var).pack(side="left")
-        ttk.Label(row, text="    Extensions:").pack(side="left")
+        ttk.Label(options, text="Extensions:").pack(side="left", padx=(16, 6))
         self.exts_var = tk.StringVar(value=".zpl .epl .epl2 .prn")
-        ttk.Entry(row, textvariable=self.exts_var,
-                  width=26).pack(side="left", padx=6)
+        ttk.Entry(options, textvariable=self.exts_var,
+                  width=26).pack(side="left")
 
-        # --- Log ---
-        self.log = tk.Text(root, height=14, wrap="word", state="disabled")
-        self.log.pack(fill="both", expand=True, padx=10, pady=6)
+        # --- Log (with scrollbar; grows with the window) ---
+        log_frame = ttk.Frame(body)
+        log_frame.grid(row=3, column=0, columnspan=3, sticky="nsew",
+                       pady=(6, 0))
+        log_frame.columnconfigure(0, weight=1)
+        log_frame.rowconfigure(0, weight=1)
+        self.log = tk.Text(log_frame, height=14, wrap="word", state="disabled")
+        self.log.grid(row=0, column=0, sticky="nsew")
+        log_scroll = ttk.Scrollbar(log_frame, orient="vertical",
+                                   command=self.log.yview)
+        log_scroll.grid(row=0, column=1, sticky="ns")
+        self.log.configure(yscrollcommand=log_scroll.set)
 
         # --- Action row ---
-        row = ttk.Frame(root)
-        row.pack(fill="x", **pad)
-        self.status = ttk.Label(row, text="Ready")
-        self.status.pack(side="left")
-        self.btn = ttk.Button(row, text="Print All", command=self.start)
-        self.btn.pack(side="right")
+        self.status = ttk.Label(body, text="Ready")
+        self.status.grid(row=4, column=0, columnspan=2, sticky="w",
+                         **CELL_PAD)
+        self.btn = ttk.Button(body, text="Print All", command=self.start)
+        self.btn.grid(row=4, column=2, sticky="e", **CELL_PAD)
 
         self.refresh_printers()
+        root.update_idletasks()
+        root.minsize(root.winfo_reqwidth(), root.winfo_reqheight())
 
     # ---------- UI helpers (call only on main thread) ----------
 

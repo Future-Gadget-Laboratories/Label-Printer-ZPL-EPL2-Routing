@@ -14,6 +14,7 @@ import json
 import os
 import sys
 import tempfile
+import tkinter as tk
 import types
 import unittest
 from unittest import mock
@@ -122,6 +123,51 @@ class PrinterConfigTests(unittest.TestCase):
         with open(self.config, "w", encoding="utf-8") as f:
             json.dump({"printer": ""}, f)
         self.assertIsNone(zpl_core.load_printer())
+
+
+class BatchWindowTests(unittest.TestCase):
+    """Builds the real window; skipped automatically when no display exists."""
+
+    def setUp(self):
+        try:
+            self.root = tk.Tk()
+        except tk.TclError as exc:
+            self.skipTest(f"no display available: {exc}")
+        self.addCleanup(self.root.destroy)
+        for patcher in (
+            mock.patch.object(zpl_core, "list_printers",
+                              return_value=["Printer A", "Printer B"]),
+            mock.patch.object(zpl_core, "resolve_printer",
+                              return_value="Printer B"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_printer_list_and_saved_choice_are_loaded(self):
+        app = zpl_batch.BatchApp(self.root)
+        self.assertEqual(app.printer_var.get(), "Printer B")
+        self.assertEqual(list(app.printer_cb["values"]),
+                         ["Printer A", "Printer B"])
+
+    def test_minsize_matches_grid_request(self):
+        zpl_batch.BatchApp(self.root)
+        self.root.update_idletasks()
+        self.assertEqual(
+            self.root.minsize(),
+            (self.root.winfo_reqwidth(), self.root.winfo_reqheight()))
+
+    def test_log_expands_in_both_directions(self):
+        app = zpl_batch.BatchApp(self.root)
+        self.assertEqual(set(app.log.grid_info()["sticky"]), set("nsew"))
+
+    def test_start_without_folder_logs_reason_and_does_not_print(self):
+        app = zpl_batch.BatchApp(self.root)
+        app.folder_var.set("")
+        with mock.patch.object(zpl_batch.threading, "Thread") as thread:
+            app.start()
+        thread.assert_not_called()
+        self.assertIn("Choose a valid folder first.",
+                      app.log.get("1.0", "end"))
 
 
 if __name__ == "__main__":
