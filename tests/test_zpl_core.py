@@ -1,20 +1,9 @@
-from unittest import mock
-
 import pytest
 
 import zpl_core
 
 DATA = b"^XA^FO50,50^FDHello^FS^XZ"
 END_TAIL = ["EndPagePrinter", "EndDocPrinter", "ClosePrinter"]
-
-
-@pytest.fixture
-def spooler(monkeypatch):
-    fake = mock.MagicMock(name="win32print")
-    fake.OpenPrinter.return_value = "HANDLE"
-    fake.WritePrinter.side_effect = lambda handle, data: len(data)
-    monkeypatch.setattr(zpl_core, "win32print", fake)
-    return fake
 
 
 def call_names(fake):
