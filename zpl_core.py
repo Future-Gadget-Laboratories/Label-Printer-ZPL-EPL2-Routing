@@ -52,16 +52,26 @@ def send_raw(printer_name, data, job_name="ZPL Job"):
 
     RAW bypasses driver processing entirely, which is what the old
     `net use` + `copy /b` chain effectively did.
+
+    EndPage/EndDoc run even when a later call fails: closing the handle
+    alone leaves the spooler job open. WritePrinter returns the number of
+    bytes accepted, so a short write is reported as an error.
     """
     h = win32print.OpenPrinter(printer_name)
     try:
         win32print.StartDocPrinter(h, 1, (job_name, None, "RAW"))
-        win32print.StartPagePrinter(h)
-        win32print.WritePrinter(h, data)
-        win32print.EndPagePrinter(h)
-        win32print.EndDocPrinter(h)
+        try:
+            win32print.StartPagePrinter(h)
+            try:
+                written = win32print.WritePrinter(h, data)
+            finally:
+                win32print.EndPagePrinter(h)
+        finally:
+            win32print.EndDocPrinter(h)
     finally:
         win32print.ClosePrinter(h)
+    if written != len(data):
+        raise OSError(f"short write: {written} of {len(data)} bytes")
 
 
 def print_file(printer_name, path):
