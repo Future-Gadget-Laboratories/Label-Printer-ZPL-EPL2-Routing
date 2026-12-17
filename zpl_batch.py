@@ -12,6 +12,39 @@ from tkinter import ttk, filedialog
 import zpl_core
 
 
+def parse_extensions(text):
+    """'zpl EPL2 .prn' -> ('.zpl', '.epl2', '.prn') (lower-cased, dot added)."""
+    return tuple(
+        e if e.startswith(".") else "." + e
+        for e in text.lower().split()
+    )
+
+
+def collect_files(folder, exts, recurse):
+    """Sorted paths in folder whose lower-cased extension is in exts."""
+    out = []
+    if recurse:
+        for base, _, files in os.walk(folder):
+            for fn in files:
+                if os.path.splitext(fn)[1].lower() in exts:
+                    out.append(os.path.join(base, fn))
+    else:
+        for fn in os.listdir(folder):
+            p = os.path.join(folder, fn)
+            if os.path.isfile(p) and os.path.splitext(fn)[1].lower() in exts:
+                out.append(p)
+    return sorted(out)
+
+
+def validate_request(folder, printer):
+    """Log line explaining why a job cannot start, or None if it may start."""
+    if not folder or not os.path.isdir(folder):
+        return "! Choose a valid folder first."
+    if not printer:
+        return "! Choose a printer first."
+    return None
+
+
 class BatchApp:
     def __init__(self, root):
         self.root = root
@@ -101,35 +134,16 @@ class BatchApp:
         if d:
             self.folder_var.set(d)
 
-    def collect(self, folder, exts, recurse):
-        out = []
-        if recurse:
-            for base, _, files in os.walk(folder):
-                for fn in files:
-                    if os.path.splitext(fn)[1].lower() in exts:
-                        out.append(os.path.join(base, fn))
-        else:
-            for fn in os.listdir(folder):
-                p = os.path.join(folder, fn)
-                if os.path.isfile(p) and os.path.splitext(fn)[1].lower() in exts:
-                    out.append(p)
-        return sorted(out)
-
     def start(self):
         folder = self.folder_var.get().strip()
         printer = self.printer_var.get().strip()
-        if not folder or not os.path.isdir(folder):
-            self._log("! Choose a valid folder first.")
-            return
-        if not printer:
-            self._log("! Choose a printer first.")
+        error = validate_request(folder, printer)
+        if error:
+            self._log(error)
             return
 
-        exts = tuple(
-            e if e.startswith(".") else "." + e
-            for e in self.exts_var.get().lower().split()
-        )
-        files = self.collect(folder, exts, self.recurse_var.get())
+        exts = parse_extensions(self.exts_var.get())
+        files = collect_files(folder, exts, self.recurse_var.get())
         if not files:
             self._log(f"No matching files in {folder}")
             return
