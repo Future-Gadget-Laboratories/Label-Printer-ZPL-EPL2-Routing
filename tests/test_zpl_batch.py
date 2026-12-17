@@ -125,6 +125,38 @@ class PrinterConfigTests(unittest.TestCase):
         self.assertIsNone(zpl_core.load_printer())
 
 
+class HighDpiAwarenessTests(unittest.TestCase):
+    """windll is faked, so these run on any platform."""
+
+    def _fake_windll(self):
+        fake = mock.MagicMock()
+        patcher = mock.patch.object(zpl_batch.ctypes, "windll", fake,
+                                    create=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return fake
+
+    def test_no_op_off_windows(self):
+        fake = self._fake_windll()
+        with mock.patch.object(zpl_batch.sys, "platform", "linux"):
+            self.assertFalse(zpl_batch.enable_high_dpi_awareness())
+        fake.shcore.SetProcessDpiAwareness.assert_not_called()
+
+    def test_requests_per_monitor_awareness_on_windows(self):
+        fake = self._fake_windll()
+        with mock.patch.object(zpl_batch.sys, "platform", "win32"):
+            self.assertTrue(zpl_batch.enable_high_dpi_awareness())
+        fake.shcore.SetProcessDpiAwareness.assert_called_once_with(2)
+
+    def test_api_missing_returns_false_instead_of_raising(self):
+        fake = self._fake_windll()
+        for exc in (AttributeError("no such export"), OSError("no shcore")):
+            with self.subTest(exc=type(exc).__name__):
+                fake.shcore.SetProcessDpiAwareness.side_effect = exc
+                with mock.patch.object(zpl_batch.sys, "platform", "win32"):
+                    self.assertFalse(zpl_batch.enable_high_dpi_awareness())
+
+
 class BatchWindowTests(unittest.TestCase):
     """Builds the real window; skipped automatically when no display exists."""
 

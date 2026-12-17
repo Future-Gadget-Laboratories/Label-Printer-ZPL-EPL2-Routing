@@ -4,20 +4,41 @@ file in the folder to that printer as a RAW job.
 
 Run with:  pythonw zpl_batch.py
 """
+import ctypes
 import os
+import sys
 import threading
 import tkinter as tk
 from tkinter import ttk, filedialog
 
 import zpl_core
 
+PROCESS_PER_MONITOR_DPI_AWARE = 2     # PROCESS_DPI_AWARENESS value for shcore
 START_GEOMETRY = "640x470"            # first-open size, as before the grid
 OUTER_PAD = 10                        # margin around the whole window body
 CELL_PAD = {"padx": 4, "pady": 4}     # spacing between grid cells
 
 
+def enable_high_dpi_awareness():
+    """Opt this process into per-monitor DPI awareness on Windows.
+
+    Without it Windows bitmap-stretches the Tk window on scaled displays.
+    Does nothing off Windows. Returns False when the API is unavailable
+    (for example Windows older than 8.1) instead of raising. Must run
+    before the Tk root is created.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(
+            PROCESS_PER_MONITOR_DPI_AWARE)
+    except (AttributeError, OSError):
+        return False
+    return True
+
+
 def parse_extensions(text):
-    """'zpl EPL2 .prn' -> ('.zpl', '.epl2', '.prn') (lower-cased, dot added)."""
+    """'zpl EPL2 .prn' -> ('.zpl', '.epl2', '.prn'), lower-cased."""
     return tuple(
         e if e.startswith(".") else "." + e
         for e in text.lower().split()
@@ -189,6 +210,7 @@ class BatchApp:
 
 
 if __name__ == "__main__":
+    enable_high_dpi_awareness()  # before Tk() so the window starts DPI-aware
     root = tk.Tk()
     BatchApp(root)
     root.mainloop()
